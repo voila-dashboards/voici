@@ -8,6 +8,7 @@
  ****************************************************************************/
 import '@voila-dashboards/voila/style/index.js';
 
+import { IJupyterWidgetRegistry } from '@jupyter-widgets/base';
 import { PageConfig, URLExt } from '@jupyterlab/coreutils';
 import {
   activePlugins,
@@ -19,6 +20,7 @@ import {
   VoilaShell,
 } from '@voila-dashboards/voila';
 import { VoiciApp } from './app';
+import { services } from './services';
 import { themePlugin } from './plugins/themes';
 import { treeWidgetPlugin } from './plugins/tree';
 import { PluginRegistry } from '@lumino/coreutils';
@@ -29,25 +31,9 @@ import { ServiceManager } from '@jupyterlab/services';
  */
 async function main() {
   const mods = [
-    // @jupyterlab plugins
-    require('@jupyterlab/services-extension').default.filter((p: any) => {
-      const excludedServices = [
-        '@jupyterlab/services-extension:config-section-manager',
-        '@jupyterlab/services-extension:connection-status',
-        '@jupyterlab/services-extension:default-drive',
-        '@jupyterlab/services-extension:event-manager',
-        '@jupyterlab/services-extension:kernel-manager',
-        '@jupyterlab/services-extension:kernel-spec-manager',
-        '@jupyterlab/services-extension:nbconvert-manager',
-        '@jupyterlab/services-extension:session-manager',
-        '@jupyterlab/services-extension:setting-manager',
-        '@jupyterlab/services-extension:user-manager',
-      ];
-      return !excludedServices.includes(p.id);
-    }),
+    services,
     require('@jupyterlab/theme-light-extension'),
     require('@jupyterlab/theme-dark-extension'),
-    require('@jupyterlite/services-extension'),
     pathsPlugin,
     translatorPlugin,
     themesManagerPlugin,
@@ -123,7 +109,10 @@ async function main() {
   federatedExtensions.forEach((p) => {
     if (p.status === 'fulfilled') {
       for (const plugin of activePlugins(p.value, [])) {
-        pluginsToRegister.push(plugin);
+        // Widget extensions need the kernel-backed registry on dashboard pages.
+        if (!plugin.requires?.includes(IJupyterWidgetRegistry)) {
+          pluginsToRegister.push(plugin);
+        }
       }
     } else {
       console.error(p.reason);

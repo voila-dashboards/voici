@@ -2,13 +2,12 @@ name: voici-dev
 channels:
   - conda-forge
 dependencies:
+  - python>=3.11
+  - micromamba
   - pip
-  - ruff
   - pytest
-  - jupyterlab=4.5
-  - nodejs=22
+  - nodejs=24
   - pip:
-    - ruff>=0.11,<0.12
-    - voila>=0.5.5
+    - ruff>=0.17,<0.18
     - voila-material>=0.4.3
-    - jupyterlite-core[lab]>=0.7.0,<0.8.0
+    - jupyter-builder>=1.4.0,<2

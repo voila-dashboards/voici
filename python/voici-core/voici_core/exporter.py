@@ -13,23 +13,19 @@ import re
 from copy import deepcopy
 from functools import partial
 from pathlib import Path
-from typing import Optional
 from urllib.parse import urlparse
 
-from voila.utils import include_lab_theme
+import traitlets
 from jupyter_server.services.contents.largefilemanager import LargeFileManager
-
 from nbconvert.exporters.templateexporter import TemplateExporter
 from nbconvert.filters.highlight import Highlight2HTML
 from nbconvert.filters.markdown_mistune import MarkdownWithMath
 from nbconvert.preprocessors.clearoutput import ClearOutputPreprocessor
-
-import traitlets
 from traitlets import default
 from traitlets.config import Config
-
 from voila.exporter import VoilaExporter, VoilaMarkdownRenderer, pass_context
 from voila.paths import collect_template_paths
+from voila.utils import include_lab_theme
 
 
 class VoiciMarkdownRenderer(VoilaMarkdownRenderer):
@@ -49,7 +45,7 @@ class VoiciMarkdownRenderer(VoilaMarkdownRenderer):
         super().__init__(*args, **kwargs)
         self.files_url_prefix = files_url_prefix
 
-    def _normalize_relative_path(self, path: str) -> Optional[str]:
+    def _normalize_relative_path(self, path: str) -> str | None:
         """Normalize a relative path, returning None if it would escape the directory.
 
         Args:
@@ -63,7 +59,7 @@ class VoiciMarkdownRenderer(VoilaMarkdownRenderer):
             return None
         return normalized
 
-    def link(self, text: str, url: str, title: Optional[str] = None) -> str:
+    def link(self, text: str, url: str, title: str | None = None) -> str:
         # Only rewrite relative URLs (not absolute URLs with scheme or protocol-relative)
         parsed = urlparse(url)
         if not parsed.scheme and not parsed.netloc and url and not url.startswith('/'):
@@ -77,7 +73,7 @@ class VoiciMarkdownRenderer(VoilaMarkdownRenderer):
                     url = posixpath.join(self.files_url_prefix, normalized)
         return super().link(text, url, title)
 
-    def image(self, text: str, url: str, title: Optional[str] = None):
+    def image(self, text: str, url: str, title: str | None = None):
         if self.files_url_prefix and not self.contents_manager.file_exists(url):
             parsed = urlparse(url)
             if not parsed.scheme and not parsed.netloc and not url.startswith('/'):
@@ -112,12 +108,11 @@ class VoiciExporter(VoilaExporter):
         notebook_path = kwargs.pop('notebook_path', None)
         self.files_url_prefix = kwargs.pop('files_url_prefix', '')
 
-        if notebook_path and 'contents_manager' not in kwargs:
+        if 'contents_manager' not in kwargs:
             cm = LargeFileManager()
-            cm.root_dir = str(Path(notebook_path).parent)
+            if notebook_path:
+                cm.root_dir = str(Path(notebook_path).parent)
             kwargs['contents_manager'] = cm
-        else:
-            kwargs.setdefault('contents_manager', LargeFileManager())
 
         self.voici_configuration = kwargs.pop('voici_config')
         self.page_config = kwargs.pop('page_config', {})
@@ -148,15 +143,11 @@ class VoiciExporter(VoilaExporter):
 
     @default('template_paths')
     def _template_paths(self, prune=True, root_dirs=None):
-        path = collect_template_paths(['voila', 'nbconvert'], self.template_name, prune=True)
-        return path
+        return collect_template_paths(['voila', 'nbconvert'], self.template_name, prune=True)
 
     def from_notebook_node(self, nb, resources=None, **kwargs):
-        # this replaces from_notebook_node, but calls template.generate instead of template.render
-        # Mocking the highligh_code filter
-
         langinfo = nb.metadata.get('language_info', {})
-        lexer = langinfo.get('pygments_lexer', langinfo.get('name', None))
+        lexer = langinfo.get('pygments_lexer', langinfo.get('name'))
         highlight_code = self.filters.get(
             'highlight_code', Highlight2HTML(pygments_lexer=lexer, parent=self)
         )
@@ -192,8 +183,7 @@ class VoiciExporter(VoilaExporter):
         # TODO: investigate whether there is something to do in Voila to avoid this
         base_url = page_config['baseUrl']
         resources['base_url'] = base_url
-        html = []
-        for html_snippet in self.template.generate(
+        html = self.template.generate(
             nb=nb_copy,
             resources=resources,
             frontend='voici',
@@ -206,8 +196,7 @@ class VoiciExporter(VoilaExporter):
             static_url=self.static_url,
             base_url=base_url,
             page_config=page_config,
-        ):
-            html.append(html_snippet)
+        )
 
         return ''.join(html), resources
 
@@ -216,9 +205,8 @@ class VoiciExporter(VoilaExporter):
 
     def cell_generator(self, nb, kernel_id):
         nb, _ = ClearOutputPreprocessor().preprocess(nb, {})
-        for cell_idx, input_cell in enumerate(nb.cells):
-            output = input_cell.copy()
-            yield output
+        for cell in nb.cells:
+            yield cell.copy()
 
     def _init_resources(self, resources):
         # Not calling Voila's _init_resources, because we want to embed static

@@ -1,15 +1,14 @@
 name: voici
 channels:
   - conda-forge
-  - conda
 dependencies:
   - micromamba
   - myst-parser
-  - nodejs=22
-  - sphinx<8
+  - nodejs=24
+  - python>=3.11
+  - sphinx
   - pip
   - pydata-sphinx-theme
-  - jupyterlab=4
   - pip:
     - sphinxcontrib-video
     - ../python/voici-core

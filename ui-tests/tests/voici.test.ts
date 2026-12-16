@@ -50,6 +50,11 @@ test.describe('Voici Tests', () => {
     await page.waitForTimeout(1000);
 
     expect(await page.screenshot()).toMatchSnapshot('voici-simple.png');
+
+    // Changing the dropdown must reach the Python callback and update bqplot.
+    const indicator = 'GDP growth (annual %)';
+    await page.getByRole('combobox').first().selectOption({ label: indicator });
+    await expect(page.locator('svg text').filter({ hasText: indicator })).toBeVisible();
   });
 
   test('Render bqplot Notebook', async ({ page, context }, testInfo) => {

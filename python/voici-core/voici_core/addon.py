@@ -1,20 +1,12 @@
 import gettext
-import os
-import io
 import json
+import re
 import shutil
 from pathlib import Path
-from typing import Callable, Dict
+from urllib.parse import quote
 
 import jinja2
-
-from traitlets.config import Config
-
 from jupyter_server.config_manager import recursive_update
-
-from voila.configuration import VoilaConfiguration
-from voila.paths import ROOT, collect_static_paths, collect_template_paths
-
 from jupyterlite_core.addons.base import BaseAddon
 from jupyterlite_core.constants import (
     JSON_FMT,
@@ -22,8 +14,19 @@ from jupyterlite_core.constants import (
     JUPYTERLITE_JSON,
     UTF8,
 )
+from traitlets.config import Config
+from voila.configuration import VoilaConfiguration
+from voila.paths import ROOT, collect_static_paths, collect_template_paths
 
-from .tree_exporter import VoiciTreeExporter
+from .tree_exporter import PageRenderer, VoiciTreeExporter
+
+# Both Voici bundles include Font Awesome. Drop the redundant CDN stylesheets
+# from the head of the Voilà templates so offline startup never waits for them.
+_FONT_AWESOME_LINK = re.compile(
+    r'<link rel="stylesheet" href="https://cdn\.jsdelivr\.net/npm/'
+    r'(?:font-awesome@4\.5\.0/css/font-awesome|@fortawesome/fontawesome-free@\^5/css/(?:all|v4-shims))'
+    r'\.min\.css" type="text/css" />'
+)
 
 
 class VoiciAddon(BaseAddon):
@@ -51,31 +54,23 @@ class VoiciAddon(BaseAddon):
             ['voila', 'nbconvert'], template_name, prune=True
         )
         self.static_paths = collect_static_paths(['voila', 'nbconvert'], template_name)
-        conf_paths = [os.path.join(d, 'conf.json') for d in self.template_paths]
-
-        for p in conf_paths:
-            # see if config file exists
-            if os.path.exists(p):
-                # load the template-related config
-                with open(p) as json_file:
-                    conf = json.load(json_file)
-                # update the overall config with it, preserving CLI config priority
-                if 'traitlet_configuration' in conf:
-                    recursive_update(
-                        conf['traitlet_configuration'],
-                        self.voici_configuration.config.VoilaConfiguration,
-                    )
-                    # pass merged config to overall Voilà config
-                    self.voici_configuration.config.VoilaConfiguration = Config(
-                        conf['traitlet_configuration']
-                    )
+        for directory in self.template_paths:
+            config_path = Path(directory) / 'conf.json'
+            if not config_path.is_file():
+                continue
+            config = json.loads(config_path.read_text(**UTF8))
+            if 'traitlet_configuration' in config:
+                # Preserve CLI overrides when applying template defaults.
+                defaults = config['traitlet_configuration']
+                recursive_update(defaults, self.voici_configuration.config.VoilaConfiguration)
+                self.voici_configuration.config.VoilaConfiguration = Config(defaults)
 
         self.jinja2_env = jinja2.Environment(
             loader=jinja2.FileSystemLoader(self.template_paths),
             extensions=['jinja2.ext.i18n'],
-            **{'autoescape': True},
+            autoescape=True,
         )
-        nbui = gettext.translation('nbui', localedir=os.path.join(ROOT, 'i18n'), fallback=True)
+        nbui = gettext.translation('nbui', localedir=Path(ROOT) / 'i18n', fallback=True)
         self.jinja2_env.install_gettext_translations(nbui, newstyle=False)
 
     def post_build(self, manager):
@@ -83,7 +78,7 @@ class VoiciAddon(BaseAddon):
         and generate static dashboards."""
 
         # Do nothing if Voici is disabled
-        if not self.manager.apps or (self.manager.apps and 'voici' not in self.manager.apps):
+        if not self.manager.apps or 'voici' not in self.manager.apps:
             return
 
         # Patch the main jupyter-lite.json
@@ -137,28 +132,19 @@ class VoiciAddon(BaseAddon):
             ],
         )
 
-    def update_index(self, desc: Path):
+    def update_index(self, desc: Path) -> None:
         """Update the redirect URL"""
 
-        single_dashboard = False
-        file_name = None
-        for content in self.manager.contents:
-            if content.is_file():
-                single_dashboard = True
-                file_name = content.stem
+        new_url = '/voici/tree/index.html'
+        for path in self.manager.contents:
+            if path.suffix == '.ipynb' and path.is_file():
+                new_url = f'/voici/render/{quote(path.stem)}.html'
                 break
-        if single_dashboard and file_name is not None:
-            new_url = f'/voici/render/{file_name}.html'
-        else:
-            new_url = '/voici/tree/index.html'
         index_file = desc / 'index.html'
-        with open(index_file, 'r+') as f:
-            content = f.read()
-            new_content = content.replace(r'{{voici_index_url}}', new_url)
-            f.seek(0)
-            f.write(new_content)
+        content = index_file.read_text(**UTF8)
+        index_file.write_text(content.replace('{{voici_index_url}}', new_url), **UTF8)
 
-    def create_dashboard_or_tree(self, generate_file: Callable[[Dict], io.StringIO], dest: Path):
+    def create_dashboard_or_tree(self, generate_file: PageRenderer, dest: Path) -> None:
         """generate a voici dashboard or tree view in the lite output"""
         # Get page_config
         jupyterlite_json = self.manager.output_dir / JUPYTERLITE_JSON
@@ -183,9 +169,11 @@ class VoiciAddon(BaseAddon):
 
         self.maybe_timestamp(dest.parent)
 
-        with open(dest, 'w') as fobj:
-            generated_file.seek(0)
-            shutil.copyfileobj(generated_file, fobj)
+        with dest.open('w', **UTF8) as fobj:
+            head, end, body = generated_file.getvalue().partition('</head>')
+            fobj.write(_FONT_AWESOME_LINK.sub('', head))
+            fobj.write(end)
+            fobj.write(body)
 
         self.maybe_timestamp(dest)
 

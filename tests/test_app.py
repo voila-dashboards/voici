@@ -1,39 +1,33 @@
-import os
-from pathlib import Path
-from shutil import rmtree
-from voici_core.app import VoiciApp, VoiciBuildApp
-import sys
-import pytest
 from contextlib import contextmanager
+from pathlib import Path
 
-CWD = Path.cwd() / "tests/notebooks"
+import pytest
+from voici_core.app import VoiciApp, VoiciBuildApp
+
+CWD = Path(__file__).parent / "notebooks"
 
 
 @pytest.fixture(autouse=True)
-def change_test_dir(request, monkeypatch):
-    monkeypatch.chdir(Path(request.fspath.dirname) / "notebooks")
+def change_test_dir(monkeypatch):
+    monkeypatch.chdir(CWD)
 
 
 @pytest.fixture()
-def voici_app(tmp_path):
-    current_argv = sys.argv
-    os.environ.setdefault("JUPYTERLITE_OUTPUT_DIR", str(tmp_path))
+def voici_app(tmp_path, monkeypatch):
+    monkeypatch.setenv("JUPYTERLITE_OUTPUT_DIR", str(tmp_path))
 
     @contextmanager
     def _app(argv):
-        setattr(sys, "argv", argv)
-        app: VoiciApp = VoiciApp.instance()
-        app.initialize()
-        yield app
-        app.clear_instance()
-        app.subapp.clear_instance()
-        if tmp_path.exists():
-            rmtree(tmp_path)
-        return
+        app = VoiciApp.instance()
+        try:
+            app.initialize(argv[1:])
+            yield app
+        finally:
+            if app.subapp is not None:
+                app.subapp.clear_instance()
+            app.clear_instance()
 
-    yield _app
-    os.environ.setdefault("JUPYTERLITE_OUTPUT_DIR", None)
-    setattr(sys, "argv", current_argv)
+    return _app
 
 
 @pytest.mark.parametrize(
@@ -41,6 +35,8 @@ def voici_app(tmp_path):
     [
         (["voici", "build", "--contents", "."], [CWD]),
         (["voici", "build", "--contents", "foo.ipynb"], [CWD / "foo.ipynb"]),
+        (["voici", "build", "--lite-dir", "..", "--contents", "notebooks"], [CWD]),
+        (["voici", "notebooks/foo.ipynb", "--lite-dir", ".."], [CWD / "foo.ipynb"]),
         (["voici", "bar.ipynb"], [CWD / "files", CWD / "bar.ipynb"]),
         (["voici", "."], [CWD / "files", CWD]),
         # Test incorrect syntaxes
@@ -52,7 +48,7 @@ def test_initialize(argv, voici_app, expected):
     with voici_app(argv) as app:
         subapp = app.subapp
         assert isinstance(subapp, VoiciBuildApp)
-        assert expected == list(subapp.contents)
+        assert expected == list(subapp.lite_manager.contents)
 
 
 @pytest.mark.parametrize(
@@ -72,13 +68,16 @@ def test_initialize(argv, voici_app, expected):
         (["voici", f"{CWD}"], ["foo.ipynb", "voici.ipynb"], True),
     ],
 )
-def test_start(argv, voici_app, notebooks, static_file):
+def test_start(argv, voici_app, notebooks, static_file, tmp_path):
     with voici_app(argv) as app:
         with pytest.raises(SystemExit) as info:
             app.start()
         assert info.value.code == 0
-        out_dir = Path(os.environ.get("JUPYTERLITE_OUTPUT_DIR"))
-        assert (out_dir / "voici").exists()
-        assert (out_dir / "files/bar.txt").exists() == static_file
+        tree = (tmp_path / "voici/tree/index.html").read_text(encoding="utf-8")
+        assert "Voici Home" in tree
+        assert "cdn.jsdelivr.net/npm/font-awesome" not in tree
+        assert (tmp_path / "files/bar.txt").exists() == static_file
         for file in notebooks:
-            assert (out_dir / f"files/{file}").exists()
+            assert (tmp_path / f"files/{file}").exists()
+            dashboard = tmp_path / "voici/render" / Path(file).with_suffix(".html")
+            assert "cdn.jsdelivr.net/npm/@fortawesome" not in dashboard.read_text(encoding="utf-8")

@@ -1,10 +1,8 @@
-import {
-  KernelWidgetManager,
-  WidgetRenderer,
-} from '@jupyter-widgets/jupyterlab-manager';
+import '@fortawesome/fontawesome-free/css/all.min.css';
+import '@fortawesome/fontawesome-free/css/v4-shims.min.css';
+import { WidgetRenderer } from '@jupyter-widgets/jupyterlab-manager';
 import { PageConfig, PathExt } from '@jupyterlab/coreutils';
-import { IKernelspecMetadata } from '@jupyterlab/nbformat';
-import { NotebookModel } from '@jupyterlab/notebook';
+import type { INotebookContent } from '@jupyterlab/nbformat';
 import {
   OutputArea,
   OutputAreaModel,
@@ -20,10 +18,19 @@ import {
   RenderedCells,
   VoilaApp,
 } from '@voila-dashboards/voila';
+import { VoilaWidgetManager } from '@voila-dashboards/widgets-manager8/lib/manager';
 
 const PACKAGE = require('../package.json');
 
 const WIDGET_MIMETYPE = 'application/vnd.jupyter.widget-view+json';
+
+class VoiciWidgetManager extends VoilaWidgetManager {
+  protected override _loadFromKernel(): Promise<void> {
+    // A fresh Xeus kernel has no widget control comm until the notebook
+    // imports ipywidgets. Query existing models via comm_info instead.
+    return this._loadFromKernelModels();
+  }
+}
 
 /**
  * App is the main application class. It is instantiated once and shared.
@@ -64,18 +71,15 @@ export class VoiciApp extends VoilaApp {
     const sessionManager = serviceManager.sessions;
     await sessionManager.ready;
 
-    const notebookModel = new NotebookModel();
-    notebookModel.fromString(PageConfig.getOption('notebookSrc'));
-
-    let requestedKernelspec = notebookModel.metadata['kernelspec'] as
-      | IKernelspecMetadata
-      | undefined;
-    if (!requestedKernelspec) {
-      requestedKernelspec = {
-        name: 'python',
-        display_name: 'python',
-      };
-    }
+    // The exported notebook is read-only. Read its nbformat data directly
+    // without creating an editor model and a collaborative Yjs document.
+    const notebook: INotebookContent = JSON.parse(
+      PageConfig.getOption('notebookSrc')
+    );
+    const requestedKernelspec = notebook.metadata.kernelspec ?? {
+      name: 'python',
+      language: 'python',
+    };
 
     const specs = this._kernelspecs?.specs?.kernelspecs;
     let spec;
@@ -123,45 +127,28 @@ export class VoiciApp extends VoilaApp {
       return;
     }
 
-    kernel.connectionStatusChanged.connect(async (_, status) => {
-      if (status === 'connected') {
-        window.update_loading_text(0, 0, 'Starting up kernel...');
-        // Create Voila widget manager
-        const widgetManager = new KernelWidgetManager(kernel, rendermime);
-        rendermime.removeMimeType(WIDGET_MIMETYPE);
-        rendermime.addFactory(
-          {
-            safe: false,
-            mimeTypes: [WIDGET_MIMETYPE],
-            createRenderer: (options) =>
-              new WidgetRenderer(options, widgetManager),
-          },
-          -10
-        );
-        this.widgetManager = widgetManager;
-        if (!connection.kernel) {
-          return;
-        }
-        // Execute Notebook
+    window.update_loading_text(0, 0, 'Starting up kernel...');
+    // Wait for the kernel handshake before opening widget comms. A connection
+    // can already be idle by the time the session is returned.
+    await kernel.info;
 
-        let executed = false;
-        kernel.statusChanged.connect(async (kernelConnection, status) => {
-          if (!executed && status === 'idle') {
-            executed = true;
-            await App.executeCells({
-              source: notebookModel,
-              rendermime,
-              kernel: kernelConnection,
-            });
-            const node = document.getElementById('rendered_cells');
-            if (node) {
-              const cells = new RenderedCells({ node });
-              this.shell.add(cells, 'main');
-            }
-          }
-        });
-      }
-    });
+    const widgetManager = new VoiciWidgetManager(kernel, rendermime);
+    rendermime.removeMimeType(WIDGET_MIMETYPE);
+    rendermime.addFactory(
+      {
+        safe: false,
+        mimeTypes: [WIDGET_MIMETYPE],
+        createRenderer: (options) => new WidgetRenderer(options, widgetManager),
+      },
+      -10
+    );
+    this.widgetManager = widgetManager;
+
+    await App.executeCells({ source: notebook, rendermime, kernel });
+    const node = document.getElementById('rendered_cells');
+    if (node) {
+      this.shell.add(new RenderedCells({ node }), 'main');
+    }
   }
 
   private _serviceManager?: ServiceManager;
@@ -189,16 +176,16 @@ export namespace App {
   }
 
   export async function executeCells(options: {
-    source: NotebookModel;
+    source: INotebookContent;
     rendermime: IRenderMimeRegistry;
     kernel: IKernelConnection;
   }): Promise<void> {
     const { source, rendermime, kernel } = options;
     const cellCount = source.cells.length;
     for (let idx = 0; idx < cellCount; idx++) {
-      const cell = source.cells.get(idx);
+      const cell = source.cells[idx];
       window.update_loading_text(idx + 1, cellCount, null);
-      if (cell.type !== 'code') {
+      if (cell.cell_type !== 'code') {
         continue;
       }
       const model = new OutputAreaModel({ trusted: true });
@@ -216,7 +203,7 @@ export namespace App {
         });
       }
       area.future = kernel.requestExecute({
-        code: cell.sharedModel.getSource(),
+        code: Array.isArray(cell.source) ? cell.source.join('') : cell.source,
       });
 
       await area.future.done;

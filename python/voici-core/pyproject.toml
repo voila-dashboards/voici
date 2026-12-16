@@ -1,8 +1,8 @@
 [build-system]
 requires = [
-    "hatchling>=1.8.1",
+    "hatchling>=1.17",
     "jupyter_core",
-    "jupyterlab>=4.0.0,<5",
+    "jupyter-builder>=1.4.0,<2",
 ]
 build-backend = "hatchling.build"
 
@@ -10,7 +10,7 @@ build-backend = "hatchling.build"
 name = "voici-core"
 description = "Voici turns Jupyter notebooks into static web applications"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [
     { name = "Voila Development Team" },
 ]
@@ -26,15 +26,15 @@ classifiers = [
     "License :: OSI Approved :: BSD License",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
 ]
 dependencies = [
-    "voila>=0.5.5,<0.6",
-    "jupyterlite-core>=0.7.0,<0.8.0",
+    "voila>=0.5.13,<0.6",
+    "jupyterlite-core>=0.9.0,<0.10.0",
 ]
 dynamic = [
     "version",
@@ -45,7 +45,7 @@ file = "LICENSE"
 
 [project.optional-dependencies]
 dev = [
-    "ruff>=0.11,<0.12",
+    "ruff>=0.17,<0.18",
     "hatch",
 ]
 
@@ -67,21 +67,32 @@ artifacts = [
 ]
 
 [tool.hatch.build.targets.sdist]
+# Skip workspace symlinks before Hatch follows them, even when building
+# from a standalone copy without the repository's .gitignore.
+skip-excluded-dirs = true
 exclude = [
+    "node_modules/",
+    ".yarn/",
+    "/packages/*/build/",
+    "/packages/*/lib/",
+    "*.tsbuildinfo",
+    "!/voici_core/static/build/",
     ".github",
     "*.gif",
 ]
 
 [tool.hatch.build.hooks.jupyter-builder]
 dependencies = [
-    "hatch-jupyter-builder>=0.5.3",
+    "hatch-jupyter-builder>=0.10.0,<1",
 ]
 build-function = "hatch_jupyter_builder.npm_builder"
 ensured-targets = [
     "voici_core/static/build/voici.js",
+    "voici_core/static/build/treepage.js",
 ]
 skip-if-exists = [
     "voici_core/static/build/voici.js",
+    "voici_core/static/build/treepage.js",
 ]
 
 [tool.hatch.build.hooks.jupyter-builder.editable-build-kwargs]
@@ -117,7 +128,3 @@ before-build-python = [
 
 [tool.check-wheel-contents]
 ignore = ["W002"]
-
-[tool.ruff]
-target-version = "py310"
-line-length = 100

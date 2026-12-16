@@ -26,13 +26,13 @@ Voici is split between two Python packages:
 - The `voici-core` package provides the core functionalities of voici, mainly the voici CLI.
 - The `voici` package is a meta-package that depends on both `voici-core` and [`jupyterlite-xeus`](https://github.com/jupyterlite/xeus).
 
-`jupyterlite-xeus` allows you to pre-install packages for running your dashboard. For example, if your dashboard requires Matplotlib you can provide an `environment.yml` file in the folder where you run the voici command, containing the following:
+`jupyterlite-xeus` builds an environment for the browser from an `environment.yml` file or a prebuilt prefix. For a Python dashboard that uses Matplotlib, save this example as `environment.yml` in the directory where you run Voici.
 
 ```yml
 name: my-dashboard-env
 channels:
-  - https://repo.prefix.dev/emscripten-forge-dev
-  - https://repo.prefix.dev/conda-forge
+  - https://prefix.dev/emscripten-forge-4x
+  - https://prefix.dev/conda-forge
 dependencies:
   - xeus-python
   - matplotlib
@@ -50,7 +50,7 @@ If you would like to use https://github.com/jupyterlite/pyodide-kernel or anothe
 
 ## Getting Started 🏁
 
-To use Voici, you'll need to install it first:
+Voici requires Python 3.11 or newer. Install [micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html) to build the Xeus environment, then install Voici.
 
 ```bash
 pip install voici
@@ -64,7 +64,7 @@ conda install -c conda-forge voici
 mamba install -c conda-forge voici
 ```
 
-Then, you can generate static dashboards from a notebook or a directory of Notebooks like this:
+From the directory containing the `environment.yml` file above, build a single notebook or a directory of notebooks.
 
 ```bash
 # Build a single dashboard
@@ -96,7 +96,7 @@ The difference between `voici build` and `jupyter lite build` commands is that t
 You can generate the classic `jupyter lite` output alongside your dashboards by specifying the additional apps you want:
 
 ```bash
-voici build --contents . --apps lab --apps retro
+voici build --contents . --apps lab
 ```
 
 In order to get some help on how to use the `voici` command, you can run:
@@ -108,8 +108,6 @@ voici --help
 We'd also suggest looking into the [JupyterLite documentation](https://jupyterlite.readthedocs.io/en/latest/howto/index.html) for more insights on how to configure your `voici` deployment.
 
 ## Build the demo site yourself
-
-You will need either [micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html), [mamba](https://mamba.readthedocs.io/en/latest) or conda installed in order to build the emscripten environment.
 
 The [demo directory](https://github.com/voila-dashboards/voici/tree/main/demo) contains:
 
