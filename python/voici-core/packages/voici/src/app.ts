@@ -76,38 +76,21 @@ export class VoiciApp extends VoilaApp {
     const notebook: INotebookContent = JSON.parse(
       PageConfig.getOption('notebookSrc')
     );
-    const requestedKernelspec = notebook.metadata.kernelspec ?? {
-      name: 'python',
-      language: 'python',
-    };
-
-    const specs = this._kernelspecs?.specs?.kernelspecs;
-    let spec;
-    if (!specs) {
-      console.error('No kernel available');
-      return;
-    }
-
-    // First look if the specified kernel is available
-    if (requestedKernelspec.name in specs) {
-      console.log(`${requestedKernelspec.name} kernel is available!`);
-      spec = specs[requestedKernelspec.name];
-    }
-    // Otherwise fallback to trying to find an available kernel for that language
-    else {
-      for (const name in specs) {
-        if (requestedKernelspec.language === specs[name]?.language) {
-          console.log(
-            `${requestedKernelspec.name} kernel is not available, fallback to using ${specs[name]?.name}`
-          );
-          spec = specs[name];
-          break;
-        }
-      }
-    }
+    const { kernelspec, language_info } = notebook.metadata;
+    // The kernelspec language is optional in nbformat. Prefer the exact
+    // kernel, then a kernel for the notebook's language (e.g. Xeus Python).
+    const name = kernelspec?.name ?? language_info?.name ?? 'python';
+    const language = kernelspec?.language ?? language_info?.name ?? name;
+    const specs = this._kernelspecs?.specs?.kernelspecs ?? {};
+    const spec =
+      specs[name] ??
+      Object.values(specs).find(
+        (candidate) => candidate?.language === language
+      );
 
     if (!spec) {
-      console.error(`No kernel available for ${requestedKernelspec.language}`);
+      console.error(`No kernel available for ${language}`);
+      window.update_loading_text(0, 0, 'No matching kernel available');
       return;
     }
 
@@ -208,7 +191,7 @@ export namespace App {
 
       await area.future.done;
       const element = document.querySelector(`[cell-index="${idx + 1}"]`);
-      if (element && PageConfig.getOption('include_output')) {
+      if (element && PageConfig.getOption('include_output') === 'true') {
         if (area.node.childNodes.length > 0) {
           element.lastElementChild?.classList.remove(
             'jp-mod-noOutputs',

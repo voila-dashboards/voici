@@ -87,6 +87,7 @@ def patch_page_config(
         '@voila-dashboards/jupyterlab-preview',
         '@jupyter/collaboration-extension',
         '@jupyter-widgets/jupyterlab-manager',
+        *page_config_copy.get('disabledExtensions', []),
     ]
     page_config_copy['federated_extensions'] = filter_extension(
         federated_extensions=federated_extensions,

@@ -3,7 +3,22 @@ from shutil import copyfile
 
 from jupyterlite_core.manager import LiteManager
 from voici_core.addon import VoiciAddon
-from voici_core.tree_exporter import VoiciTreeExporter
+from voici_core.tree_exporter import VoiciTreeExporter, patch_page_config
+from voila.configuration import VoilaConfiguration
+
+
+def test_disabled_extensions():
+    config = {
+        "federated_extensions": [{"name": "bqplot"}, {"name": "ipycanvas"}],
+        "disabledExtensions": ["bqplot", "ipycanvas:one-plugin"],
+    }
+
+    page = patch_page_config(config, Path(), VoilaConfiguration())
+
+    # A disabled package should never be loaded. Individual plugins are
+    # filtered in the client after loading the rest of the package.
+    assert page["federated_extensions"] == [{"name": "ipycanvas"}]
+    assert page["disabledExtensions"] == config["disabledExtensions"]
 
 
 def test_nested_notebook_paths(tmp_path):

@@ -37,6 +37,8 @@ def voici_app(tmp_path, monkeypatch):
         (["voici", "build", "--contents", "foo.ipynb"], [CWD / "foo.ipynb"]),
         (["voici", "build", "--lite-dir", "..", "--contents", "notebooks"], [CWD]),
         (["voici", "notebooks/foo.ipynb", "--lite-dir", ".."], [CWD / "foo.ipynb"]),
+        (["voici", "--lite-dir", "..", "notebooks/foo.ipynb"], [CWD / "foo.ipynb"]),
+        (["voici", "--contents", "foo.ipynb"], [CWD / "foo.ipynb"]),
         (["voici", "bar.ipynb"], [CWD / "files", CWD / "bar.ipynb"]),
         (["voici", "."], [CWD / "files", CWD]),
         # Test incorrect syntaxes
@@ -49,6 +51,19 @@ def test_initialize(argv, voici_app, expected):
         subapp = app.subapp
         assert isinstance(subapp, VoiciBuildApp)
         assert expected == list(subapp.lite_manager.contents)
+
+
+def test_build_options_before_notebook(voici_app):
+    with voici_app(["voici", "--force", "--theme", "dark", "foo.ipynb"]) as app:
+        assert isinstance(app.subapp, VoiciBuildApp)
+        assert app.subapp.force
+        assert app.subapp.config.VoilaConfiguration.theme == "dark"
+        assert CWD / "foo.ipynb" in app.subapp.lite_manager.contents
+
+
+def test_global_options_do_not_build(voici_app):
+    with voici_app(["voici", "--log-level", "WARN"]) as app:
+        assert app.subapp is None
 
 
 @pytest.mark.parametrize(

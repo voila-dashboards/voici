@@ -36,6 +36,11 @@ test.describe('Voici Tests', () => {
     expect(await page.screenshot()).toMatchSnapshot('voici-tree.png');
   });
 
+  test('Keep the query and fragment when redirecting to the tree', async ({ page }) => {
+    await page.goto('lite/voici/?theme=dark#overview');
+    await expect(page).toHaveURL(/\/lite\/voici\/tree\/index\.html\?theme=dark#overview$/);
+  });
+
   test('Render Simple Notebook', async ({ page, context }, testInfo) => {
     await page.goto('lite');
     // Wait for page to load
@@ -118,6 +123,26 @@ test.describe('Voici Tests', () => {
 
     // Verify filter_outliers removed the outlier (100)
     await expect(page.locator('text=[10, 12, 11, 13, 12, 11, 14, 12]')).toBeVisible();
+  });
+
+  test('Respect hidden outputs with only language_info for kernel fallback', async ({ page }) => {
+    await page.route('**/local_imports.html', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(
+        /(<script id="jupyter-config-data"[^>]*>)([\s\S]*?)<\/script>/,
+        (_, tag, json) => {
+          const config = JSON.parse(json);
+          delete config.notebookSrc.metadata.kernelspec.language;
+          config.include_output = false;
+          return tag + JSON.stringify(config) + '</script>';
+        }
+      );
+      await route.fulfill({ response, body });
+    });
+
+    await page.goto('lite/voici/render/local_module/local_imports.html');
+    await expect(page.locator('#rendered_cells')).toBeVisible({ timeout: 60000 });
+    await expect(page.locator('.jp-Cell-outputArea')).toHaveCount(0);
   });
 
   test('Navigate via relative notebook link', async ({ page, context }, testInfo) => {

@@ -9,17 +9,16 @@
 
 
 import posixpath
-import re
 from copy import deepcopy
 from functools import partial
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import SplitResult, urlsplit
 
 import traitlets
 from jupyter_server.services.contents.largefilemanager import LargeFileManager
 from nbconvert.exporters.templateexporter import TemplateExporter
 from nbconvert.filters.highlight import Highlight2HTML
-from nbconvert.filters.markdown_mistune import MarkdownWithMath
+from nbconvert.filters.markdown_mistune import IPythonRenderer, MarkdownWithMath
 from nbconvert.preprocessors.clearoutput import ClearOutputPreprocessor
 from traitlets import default
 from traitlets.config import Config
@@ -29,10 +28,7 @@ from voila.utils import include_lab_theme
 
 
 class VoiciMarkdownRenderer(VoilaMarkdownRenderer):
-    """Custom markdown renderer"""
-
-    # Pattern to match .ipynb extension, optionally followed by anchor or query string
-    IPYNB_PATTERN = re.compile(r'\.ipynb(#.*)?(\?.*)?$')
+    """Render notebook links and static files relative to the exported dashboard."""
 
     def __init__(self, *args, files_url_prefix: str = '', **kwargs):
         """Initialize the renderer.
@@ -45,44 +41,43 @@ class VoiciMarkdownRenderer(VoilaMarkdownRenderer):
         super().__init__(*args, **kwargs)
         self.files_url_prefix = files_url_prefix
 
-    def _normalize_relative_path(self, path: str) -> str | None:
-        """Normalize a relative path, returning None if it would escape the directory.
+    @staticmethod
+    def _relative_url(url: str) -> SplitResult | None:
+        """Leave absolute URLs and references to the current page alone."""
+        parts = urlsplit(url)
+        if parts.scheme or parts.netloc or not parts.path or parts.path.startswith('/'):
+            return None
+        return parts
 
-        Args:
-            path: The relative path to normalize (URL-style with forward slashes)
-
-        Returns:
-            The normalized path, or None if it escapes the directory via '..'.
-        """
+    @staticmethod
+    def _normalize_relative_path(path: str) -> str | None:
+        """Only resolve files within the notebook's directory."""
         normalized = posixpath.normpath(path)
-        if normalized == '..' or normalized.startswith('../') or normalized == '.':
+        if normalized in ('.', '..') or normalized.startswith('../'):
             return None
         return normalized
 
     def link(self, text: str, url: str, title: str | None = None) -> str:
-        # Only rewrite relative URLs (not absolute URLs with scheme or protocol-relative)
-        parsed = urlparse(url)
-        if not parsed.scheme and not parsed.netloc and url and not url.startswith('/'):
-            if self.IPYNB_PATTERN.search(url):
-                # Rewrite .ipynb links to .html
-                url = self.IPYNB_PATTERN.sub(r'.html\1\2', url)
-            elif self.files_url_prefix:
-                # Rewrite other relative URLs to point to the files/ directory
-                normalized = self._normalize_relative_path(url)
-                if normalized is not None:
-                    url = posixpath.join(self.files_url_prefix, normalized)
+        parts = self._relative_url(url)
+        if parts is not None:
+            if parts.path.endswith('.ipynb'):
+                path = parts.path.removesuffix('.ipynb') + '.html'
+                url = parts._replace(path=path).geturl()
+            elif self.files_url_prefix and (path := self._normalize_relative_path(parts.path)):
+                url = parts._replace(path=posixpath.join(self.files_url_prefix, path)).geturl()
         return super().link(text, url, title)
 
-    def image(self, text: str, url: str, title: str | None = None):
-        if self.files_url_prefix and not self.contents_manager.file_exists(url):
-            parsed = urlparse(url)
-            if not parsed.scheme and not parsed.netloc and not url.startswith('/'):
-                # Rewrite to files/ directory if path is safe
-                normalized = self._normalize_relative_path(url)
-                if normalized is not None:
-                    url = posixpath.join(self.files_url_prefix, normalized)
+    def image(self, text: str, url: str, title: str | None = None) -> str:
+        parts = self._relative_url(url)
+        if parts is not None and (path := self._normalize_relative_path(parts.path)):
+            if parts.path == url and '%' not in path and self.contents_manager.file_exists(path):
+                return super().image(text, path, title)
+            if self.files_url_prefix:
+                url = parts._replace(path=posixpath.join(self.files_url_prefix, path)).geturl()
 
-        return super().image(text, url, title)
+        # Voilà treats image URLs as local files. Let nbconvert handle browser
+        # URLs and notebook attachments without looking them up on disk.
+        return IPythonRenderer.image(self, text, url, title)
 
 
 class VoiciExporter(VoilaExporter):
