@@ -28,7 +28,9 @@ from voila.utils import include_lab_theme
 
 
 class VoiciMarkdownRenderer(VoilaMarkdownRenderer):
-    """Render notebook links and static files relative to the exported dashboard."""
+    """
+    Render notebook links and static files relative to the exported dashboard.
+    """
 
     def __init__(self, *args, files_url_prefix: str = '', **kwargs):
         """Initialize the renderer.
@@ -43,7 +45,9 @@ class VoiciMarkdownRenderer(VoilaMarkdownRenderer):
 
     @staticmethod
     def _relative_url(url: str) -> SplitResult | None:
-        """Leave absolute URLs and references to the current page alone."""
+        """
+        Leave absolute URLs and references to the current page alone.
+        """
         parts = urlsplit(url)
         if parts.scheme or parts.netloc or not parts.path or parts.path.startswith('/'):
             return None
@@ -51,7 +55,9 @@ class VoiciMarkdownRenderer(VoilaMarkdownRenderer):
 
     @staticmethod
     def _normalize_relative_path(path: str) -> str | None:
-        """Only resolve files within the notebook's directory."""
+        """
+        Only resolve files within the notebook's directory.
+        """
         normalized = posixpath.normpath(path)
         if normalized in ('.', '..') or normalized.startswith('../'):
             return None

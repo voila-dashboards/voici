@@ -4,11 +4,17 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Voici Tests', () => {
+  let errors: string[];
+
   test.beforeEach(({ page }) => {
     page.setDefaultTimeout(600000);
 
+    errors = [];
     page.on('console', (message) => {
       console.log('CONSOLE MSG ---', message.text());
+      if (message.type() === 'error') {
+        errors.push(message.text());
+      }
     });
   });
 
@@ -25,6 +31,9 @@ test.describe('Voici Tests', () => {
     await page.waitForTimeout(1000);
 
     expect(await page.screenshot()).toMatchSnapshot('voici-tree.png');
+
+    // The tree has no widget registry for the widget extensions of the demo.
+    expect(errors.filter((text) => text.includes('failed to activate'))).toEqual([]);
 
     await widget.click();
 
@@ -106,6 +115,9 @@ test.describe('Voici Tests', () => {
     await page.waitForTimeout(1000);
 
     expect(await page.screenshot()).toMatchSnapshot('voici-dark.png');
+
+    // A new kernel has no widget control comm to answer the widget manager.
+    expect(errors.filter((text) => text.includes('No such comm registered'))).toEqual([]);
   });
 
   test('Local module imports', async ({ page, context }, testInfo) => {
@@ -130,7 +142,7 @@ test.describe('Voici Tests', () => {
       const response = await route.fetch();
       const body = (await response.text()).replace(
         /(<script id="jupyter-config-data"[^>]*>)([\s\S]*?)<\/script>/,
-        (_, tag, json) => {
+        (match, tag, json) => {
           const config = JSON.parse(json);
           delete config.notebookSrc.metadata.kernelspec.language;
           config.include_output = false;

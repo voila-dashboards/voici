@@ -17,7 +17,9 @@ PageRenderer = Callable[[dict[str, Any]], StringIO]
 
 
 class TreeEntry(TypedDict):
-    """A tree item with its original name and a URL for the HTML template."""
+    """
+    A tree item with its original name and a URL for the HTML template.
+    """
 
     type: Literal['directory', 'notebook']
     name: str
@@ -26,7 +28,9 @@ class TreeEntry(TypedDict):
 
 
 def path_to_content(path: Path, relative_to: Path) -> TreeEntry | None:
-    """Collect directories and notebooks in the format used by the tree templates."""
+    """
+    Collect directories and notebooks in the format used by the tree templates.
+    """
     if path.is_dir():
         content = [
             item
@@ -52,7 +56,9 @@ def path_to_content(path: Path, relative_to: Path) -> TreeEntry | None:
 def patch_page_config(
     page_config: dict[str, Any], relative_path: Path, config: VoilaConfiguration
 ) -> dict[str, Any]:
-    """Update page config JSON to use ``voici`` paths."""
+    """
+    Update page config JSON to use ``voici`` paths.
+    """
     page_config_copy = deepcopy(page_config)
 
     voici_prefix = '../' * (1 + len(relative_path.parts))
@@ -212,7 +218,9 @@ class VoiciTreeExporter(HTMLExporter):
     def generate_contents(
         self, path: Path, lite_files_output: Path, relative_to: Path | None = None
     ) -> Iterator[tuple[Path, PageRenderer]]:
-        """Yield each output path and a function that renders the page."""
+        """
+        Yield each output path and a function that renders the page.
+        """
         if relative_to is None:
             relative_to = path
         contents = path_to_content(path, relative_to)
@@ -232,7 +240,9 @@ class VoiciTreeExporter(HTMLExporter):
         lite_files_output: Path,
         template: jinja2.Template,
     ) -> Iterator[tuple[Path, PageRenderer]]:
-        """Walk the collected tree without rescanning subdirectories."""
+        """
+        Walk the collected tree without rescanning subdirectories.
+        """
         page_title = self.generate_page_title(relative_path)
         breadcrumbs = []
         if relative_path.parts:
