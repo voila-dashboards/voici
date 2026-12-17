@@ -1,6 +1,8 @@
+from io import StringIO
 from pathlib import Path
 from shutil import copyfile
 
+import pytest
 from jupyterlite_core.manager import LiteManager
 from voici_core.addon import VoiciAddon
 from voici_core.tree_exporter import VoiciTreeExporter, patch_page_config
@@ -49,3 +51,27 @@ def test_single_notebook_redirect(tmp_path):
     addon.update_index(tmp_path)
 
     assert "/voici/render/Sam%27s%20%231.html" in index.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "script, kept",
+    [
+        # The classic tree has no bundle to provide the icon font.
+        ("", True),
+        ('<script src="../build/treepage.js"></script>', False),
+        ('<script src="../../build/voici.js"></script>', False),
+    ],
+)
+def test_font_awesome_stylesheet(tmp_path, script, kept):
+    link = (
+        '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/'
+        'font-awesome@4.5.0/css/font-awesome.min.css" type="text/css" />'
+    )
+    (tmp_path / "jupyter-lite.json").write_text("{}", encoding="utf-8")
+    addon = VoiciAddon(LiteManager(output_dir=tmp_path))
+    dest = tmp_path / "voici/tree/index.html"
+
+    page = StringIO(f"<html><head>{link}</head><body>{script}</body></html>")
+    addon.create_dashboard_or_tree(lambda config: page, dest)
+
+    assert (link in dest.read_text(encoding="utf-8")) == kept

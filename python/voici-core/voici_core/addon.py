@@ -21,12 +21,13 @@ from voila.paths import ROOT, collect_static_paths, collect_template_paths
 from .tree_exporter import PageRenderer, VoiciTreeExporter
 
 # Both Voici bundles include Font Awesome. Drop the redundant CDN stylesheets
-# from the head of the Voilà templates so offline startup never waits for them.
+# from the pages that load a bundle so offline startup never waits for them.
 _FONT_AWESOME_LINK = re.compile(
     r'<link rel="stylesheet" href="https://cdn\.jsdelivr\.net/npm/'
     r'(?:font-awesome@4\.5\.0/css/font-awesome|@fortawesome/fontawesome-free@\^5/css/(?:all|v4-shims))'
     r'\.min\.css" type="text/css" />'
 )
+_BUNDLE_SCRIPT = re.compile(r'<script src="[^"]*/(?:voici|treepage)\.js"')
 
 
 class VoiciAddon(BaseAddon):
@@ -169,11 +170,12 @@ class VoiciAddon(BaseAddon):
 
         self.maybe_timestamp(dest.parent)
 
-        with dest.open('w', **UTF8) as fobj:
-            head, end, body = generated_file.getvalue().partition('</head>')
-            fobj.write(_FONT_AWESOME_LINK.sub('', head))
-            fobj.write(end)
-            fobj.write(body)
+        html = generated_file.getvalue()
+        # The classic tree loads no bundle and needs the CDN stylesheet for its icons.
+        if _BUNDLE_SCRIPT.search(html):
+            head, end, body = html.partition('</head>')
+            html = _FONT_AWESOME_LINK.sub('', head) + end + body
+        dest.write_text(html, **UTF8)
 
         self.maybe_timestamp(dest)
 
