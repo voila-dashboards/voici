@@ -21,6 +21,7 @@ import {
 } from '@voila-dashboards/voila';
 
 import { VoiciApp } from './app';
+import { services } from './services';
 import plugins from './voiciplugins';
 import { PluginRegistry } from '@lumino/coreutils';
 import { ServiceManager } from '@jupyterlab/services';
@@ -30,22 +31,7 @@ import { ServiceManager } from '@jupyterlab/services';
  */
 async function main() {
   const mods = [
-    // @jupyterlab plugins
-    require('@jupyterlab/services-extension').default.filter((p: any) => {
-      const excludedServices = [
-        '@jupyterlab/services-extension:config-section-manager',
-        '@jupyterlab/services-extension:connection-status',
-        '@jupyterlab/services-extension:default-drive',
-        '@jupyterlab/services-extension:event-manager',
-        '@jupyterlab/services-extension:kernel-manager',
-        '@jupyterlab/services-extension:kernel-spec-manager',
-        '@jupyterlab/services-extension:nbconvert-manager',
-        '@jupyterlab/services-extension:session-manager',
-        '@jupyterlab/services-extension:setting-manager',
-        '@jupyterlab/services-extension:user-manager',
-      ];
-      return !excludedServices.includes(p.id);
-    }),
+    services,
     require('@jupyterlab/codemirror-extension').default.filter(
       (p: any) => p.id === '@jupyterlab/codemirror-extension:languages'
     ),
@@ -62,7 +48,6 @@ async function main() {
       (p: any) =>
         p.id === '@jupyterlite/application-extension:service-worker-manager'
     ),
-    require('@jupyterlite/services-extension'),
     themesManagerPlugin,
     plugins,
   ];
@@ -84,7 +69,6 @@ async function main() {
   });
 
   const mimeExtensions = [
-    require('@jupyterlite/iframe-extension'),
     require('@jupyterlab/json-extension'),
     require('@jupyterlab/javascript-extension'),
     require('@jupyterlab/vega5-extension'),

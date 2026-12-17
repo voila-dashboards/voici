@@ -17,17 +17,19 @@ To install a template, you can use the `pip` command:
 pip install voila-material
 ```
 
-You can also add the template to your dependencies in the `environment.yml` file:
+You can also add `voila-material` to the `pip` dependencies in [`build-environment.yml`](install.md).
 
 ```yaml
 dependencies:
-  - voila-material
+  - pip
+  - pip:
+      - voila-material
 ```
 
 Once the template is installed, you can use it by specifying the `--template` option when building your Voici application:
 
 ```bash
-voici build --template voila-material
+voici build --template material
 ```
 
 Here is what a Voici dashboard looks like with the Material template:
@@ -44,10 +46,10 @@ To use the Dark theme, you can use the `--theme` option when building your Voici
 voici build --theme dark
 ```
 
-You can also the `?theme` query parameter to choose the theme while accessing the dashboard. For example:
+You can also use the `?theme` query parameter to choose the theme while accessing the dashboard.
 
 ```text
-https://you-voici-deployment.example.com/voici/render/voici.html?theme=dark
+https://your-voici-deployment.example.com/voici/render/voici.html?theme=dark
 ```
 
 ## Additional Configuration
@@ -57,7 +59,7 @@ Voici supports additional configuration provided by JupyterLite, such as using c
 You can refer to the [JupyterLite documentation](https://jupyterlite.readthedocs.io/en/latest/howto/index.html) for more information.
 
 ```{warning}
-Some configuration options might not supported yet.
+Some configuration options might not be supported yet.
 Please don't hesitate to open an issue on the [Voici repository](https://github.com/voila-dashboards/voici)
 if you would like to use an option not supported by Voici yet.
 ```

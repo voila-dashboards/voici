@@ -10,7 +10,7 @@ import {
   JupyterFrontEnd,
   JupyterFrontEndPlugin,
 } from '@jupyterlab/application';
-import { PageConfig, URLExt, PathExt } from '@jupyterlab/coreutils';
+import { PageConfig, URLExt } from '@jupyterlab/coreutils';
 import { DocumentManager } from '@jupyterlab/docmanager';
 import { DocumentRegistry } from '@jupyterlab/docregistry';
 import { FilterFileBrowserModel } from '@jupyterlab/filebrowser';
@@ -42,10 +42,7 @@ export const treeWidgetPlugin: JupyterFrontEndPlugin<void> = {
       },
     });
     const urlFactory = (path: string) => {
-      const dir = PathExt.dirname(path);
-      const baseName = PathExt.basename(path);
-      const ext = PathExt.extname(path);
-      const newPath = `${dir}/${baseName.replace(ext, '.html')}`;
+      const newPath = URLExt.encodeParts(path.replace(/\.ipynb$/, '.html'));
       const baseUrl = PageConfig.getBaseUrl();
       const query = new URLSearchParams(window.location.search).toString();
       return URLExt.join(baseUrl, 'voici', 'render', newPath) + `?${query}`;

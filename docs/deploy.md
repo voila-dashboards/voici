@@ -27,7 +27,21 @@ First install Voici by following the [installation instructions](install.md).
 
 ### Build
 
-Let's assume you have a folder named `notebooks` with some notebooks in it. To build your Voici application, run the following command:
+The default Xeus kernel needs an environment for the browser. Create `environment.yml`
+next to your `notebooks` directory and include the packages your notebooks import.
+For a Python dashboard with widgets, you can start with this file.
+
+```yaml
+name: voici
+channels:
+  - https://prefix.dev/emscripten-forge-4x
+  - https://prefix.dev/conda-forge
+dependencies:
+  - xeus-python
+  - ipywidgets
+```
+
+Run the build from the directory containing `environment.yml`.
 
 ```bash
 voici build --contents notebooks

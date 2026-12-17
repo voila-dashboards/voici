@@ -2,7 +2,7 @@ name: Build And Check Frontend Packages
 
 defaults:
   run:
-    shell: bash -l {0}
+    shell: bash -leo pipefail {0}
 
 on:
   push:
@@ -28,7 +28,7 @@ jobs:
 
     - name: Lint
       run: |
-        jlpm
+        jlpm install --immutable
         jlpm run eslint:check
         jlpm run prettier:check
       working-directory:

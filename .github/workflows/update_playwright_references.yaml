@@ -10,7 +10,7 @@ permissions:
 
 defaults:
   run:
-    shell: bash -l {0}
+    shell: bash -leo pipefail {0}
 
 jobs:
   update-reference-screenshots:
@@ -26,16 +26,20 @@ jobs:
 
       - name: Install Micromamba
         uses: mamba-org/setup-micromamba@v1
+        with:
+          environment-file: environment.yml
+          create-args: python=3.11
 
       - name: Install dependencies and build tests
         run: |
-          python -m pip install .
+          python -m pip install python/voici-core python/voici
           cd ui-tests
           jlpm install --immutable
           jlpm run build
 
-      - uses: jupyterlab/maintainer-tools/.github/actions/update-snapshots@main
+      - uses: jupyterlab/maintainer-tools/.github/actions/update-snapshots@v1
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          server_url: http-get://localhost:8866/
+          npm_client: jlpm
+          start_server_script: 'null'
           test_folder: ui-tests

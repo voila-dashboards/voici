@@ -1,48 +1,64 @@
+from collections.abc import Callable, Iterator
 from copy import deepcopy
 from functools import partial
 from io import StringIO
 from pathlib import Path
-from typing import Dict, List, Tuple, Any
+from typing import Any, Literal, NotRequired, TypedDict
 
 import jinja2
 from jupyter_server.utils import url_escape, url_path_join
 from nbconvert.exporters.html import HTMLExporter
 from voila.configuration import VoilaConfiguration
-from voila.utils import include_lab_theme, filter_extension
+from voila.utils import filter_extension, include_lab_theme
 
 from .exporter import VoiciExporter
 
+PageRenderer = Callable[[dict[str, Any]], StringIO]
 
-def path_to_content(path: Path, relative_to: Path):
-    """Create a partial contents dictionary (in the sense of jupyter server) from a given path."""
+
+class TreeEntry(TypedDict):
+    """
+    A tree item with its original name and a URL for the HTML template.
+    """
+
+    type: Literal['directory', 'notebook']
+    name: str
+    path: str
+    content: NotRequired[list['TreeEntry']]
+
+
+def path_to_content(path: Path, relative_to: Path) -> TreeEntry | None:
+    """
+    Collect directories and notebooks in the format used by the tree templates.
+    """
     if path.is_dir():
         content = [
-            path_to_content(subitem, relative_to)
-            for subitem in path.iterdir()
-            if subitem is not None
+            item
+            for child in path.iterdir()
+            if (item := path_to_content(child, relative_to)) is not None
         ]
-        content = [subcontent for subcontent in content if subcontent is not None]
-        content = sorted(content, key=lambda i: i['name'])
-
-        return dict(
+        content.sort(key=lambda item: item['name'])
+        return TreeEntry(
             type='directory',
-            name=path.stem,
-            path=str(path.relative_to(relative_to)),
+            name=path.name,
+            path=url_escape(path.relative_to(relative_to).as_posix()),
             content=content,
         )
     if path.is_file() and path.suffix == '.ipynb':
-        return dict(
+        return TreeEntry(
             type='notebook',
             name=path.name,
-            path=str(path.relative_to(relative_to)).replace('.ipynb', '.html'),
+            path=url_escape(path.relative_to(relative_to).with_suffix('.html').as_posix()),
         )
     return None
 
 
 def patch_page_config(
-    page_config: Dict, relative_path: Path, config: VoilaConfiguration
-):
-    """Update page config JSON to use ``voici` paths."""
+    page_config: dict[str, Any], relative_path: Path, config: VoilaConfiguration
+) -> dict[str, Any]:
+    """
+    Update page config JSON to use ``voici`` paths.
+    """
     page_config_copy = deepcopy(page_config)
 
     voici_prefix = '../' * (1 + len(relative_path.parts))
@@ -77,6 +93,7 @@ def patch_page_config(
         '@voila-dashboards/jupyterlab-preview',
         '@jupyter/collaboration-extension',
         '@jupyter-widgets/jupyterlab-manager',
+        *page_config_copy.get('disabledExtensions', []),
     ]
     page_config_copy['federated_extensions'] = filter_extension(
         federated_extensions=federated_extensions,
@@ -85,7 +102,7 @@ def patch_page_config(
     return page_config_copy
 
 
-def patch_relative_urls(config_dict: Dict[str, Any], path_prefix: str) -> None:
+def patch_relative_urls(config_dict: dict[str, Any], path_prefix: str) -> None:
     """Update one ``page_config`` object in place with relative URLs.
 
     See: https://github.com/jupyterlite/jupyterlite/blame/v0.7.0b1/app/config-utils.js
@@ -100,9 +117,7 @@ def patch_relative_urls(config_dict: Dict[str, Any], path_prefix: str) -> None:
         elif key.endswith('Url') and isinstance(value, str) and value.startswith('./'):
             config_dict[key] = f'{path_prefix}{value[2:]}'
         elif key.endswith('Urls') and isinstance(value, list):
-            config_dict[key] = [
-                f'{path_prefix}{v[2:]}' if v.startswith('./') else v for v in value
-            ]
+            config_dict[key] = [f'{path_prefix}{v[2:]}' if v.startswith('./') else v for v in value]
 
 
 class VoiciTreeExporter(HTMLExporter):
@@ -128,22 +143,22 @@ class VoiciTreeExporter(HTMLExporter):
 
         return resources
 
-    def allowed_content(self, content: Dict) -> bool:
-        return content['type'] == 'notebook' or content['type'] == 'directory'
+    def allowed_content(self, content: dict) -> bool:
+        return content['type'] in ('notebook', 'directory')
 
-    def generate_breadcrumbs(self, path: Path, depth: int) -> List:
+    def generate_breadcrumbs(self, path: Path, depth: int) -> list[tuple[str, str]]:
         root = '../../' + '../' * depth
         breadcrumbs = [(url_path_join(root, 'voici/tree'), '')]
         parts = path.parts
 
-        for i in range(len(parts)):
-            if parts[i]:
+        for i, part in enumerate(parts):
+            if part:
                 link = url_path_join(
                     root,
                     'voici/tree',
                     url_escape(url_path_join(*parts[: i + 1])),
                 )
-                breadcrumbs.append((link, parts[i]))
+                breadcrumbs.append((link, part))
 
         return breadcrumbs
 
@@ -151,13 +166,11 @@ class VoiciTreeExporter(HTMLExporter):
         parts = path.parts
         if len(parts) > 3:  # not too many parts
             parts = parts[-2:]
-        page_title = url_path_join(*parts)
-        if page_title:
-            return page_title + '/'
-        else:
-            return 'Voici Home'
+        return '/'.join(parts) + '/' if parts else 'Voici Home'
 
-    def will_render_tree(self, template, contents, page_title, breadcrumbs, relative_path):
+    def will_render_tree(
+        self, template, contents, page_title, breadcrumbs, relative_path
+    ) -> PageRenderer:
         """Return a function that will render the tree into a StringIO and return it."""
 
         def render_tree(page_config) -> StringIO:
@@ -176,7 +189,9 @@ class VoiciTreeExporter(HTMLExporter):
 
         return render_tree
 
-    def will_render_notebook(self, notebook_path, relative_path, notebook_file_path):
+    def will_render_notebook(
+        self, notebook_path, relative_path, notebook_file_path
+    ) -> PageRenderer:
         """Return a function that will render the notebook into a StringIO and return it."""
 
         def render_notebook(page_config) -> StringIO:
@@ -184,10 +199,9 @@ class VoiciTreeExporter(HTMLExporter):
             # Pass the notebook path to the frontend so the kernel can set the correct working directory
             page_config['notebookPath'] = notebook_file_path
 
-            depth = len(relative_path.parts) if str(relative_path) != '.' else 0
-            files_url_prefix = '../' * (2 + depth) + 'files/'
-            if str(relative_path) != '.':
-                files_url_prefix += str(relative_path) + '/'
+            files_url_prefix = '../' * (2 + len(relative_path.parts)) + 'files/'
+            if relative_path.parts:
+                files_url_prefix += url_escape(relative_path.as_posix()) + '/'
 
             voici_exporter = VoiciExporter(
                 voici_config=self.voici_configuration,
@@ -202,58 +216,61 @@ class VoiciTreeExporter(HTMLExporter):
         return render_notebook
 
     def generate_contents(
-        self, path: Path, lite_files_output: Path, relative_to=None
-    ) -> Tuple[Dict, List[str]]:
-        """Generate the Tree content.
-        This is a generator method that generates tuples (filepath, filecreation_function).
+        self, path: Path, lite_files_output: Path, relative_to: Path | None = None
+    ) -> Iterator[tuple[Path, PageRenderer]]:
+        """
+        Yield each output path and a function that renders the page.
         """
         if relative_to is None:
             relative_to = path
-            relative_path = Path('.')
-            breadcrumbs = []
-        else:
-            relative_path = path.relative_to(relative_to)
-            breadcrumbs = self.generate_breadcrumbs(relative_path, len(relative_path.parts))
-        classic_tree = self.voici_configuration.classic_tree
-        template_name = 'tree-lab.html' if not classic_tree else 'tree.html'
-
-        template = self.jinja2_env.get_template(template_name)
-
-        page_title = self.generate_page_title(path)
-
         contents = path_to_content(path, relative_to)
-
         if contents is None:
             return
 
+        template_name = 'tree.html' if self.voici_configuration.classic_tree else 'tree-lab.html'
+        template = self.jinja2_env.get_template(template_name)
+        yield from self._generate_pages(
+            contents, path.relative_to(relative_to), lite_files_output, template
+        )
+
+    def _generate_pages(
+        self,
+        contents: TreeEntry,
+        relative_path: Path,
+        lite_files_output: Path,
+        template: jinja2.Template,
+    ) -> Iterator[tuple[Path, PageRenderer]]:
+        """
+        Walk the collected tree without rescanning subdirectories.
+        """
+        page_title = self.generate_page_title(relative_path)
+        breadcrumbs = []
+        if relative_path.parts:
+            breadcrumbs = self.generate_breadcrumbs(relative_path, len(relative_path.parts))
         yield (
             Path('tree') / relative_path / 'index.html',
             self.will_render_tree(template, contents, page_title, breadcrumbs, relative_path),
         )
 
-        for file in contents.get('content', []):
-            if file['type'] == 'notebook':
-                notebook_file_path = file['path'].replace('.html', '.ipynb')
+        for item in contents.get('content', []):
+            # The template URL is escaped. Use the original name for filesystem paths.
+            child = relative_path / item['name']
+            if item['type'] == 'notebook':
                 yield (
-                    Path('render') / file['path'],
+                    Path('render') / child.with_suffix('.html'),
                     self.will_render_notebook(
-                        lite_files_output / notebook_file_path,
-                        relative_path,
-                        notebook_file_path,
+                        lite_files_output / child, relative_path, child.as_posix()
                     ),
                 )
-            elif file['type'] == 'directory':
-                for subcontent in self.generate_contents(
-                    path / file['name'], lite_files_output, relative_to
-                ):
-                    yield subcontent
+            else:
+                yield from self._generate_pages(item, child, lite_files_output, template)
 
     def validate_theme(self, theme: str, classic_tree: bool) -> str:
         """Check the compatibility between the requested theme and the tree page"""
         if classic_tree:
             supported_themes = ['dark', 'light', 'JupyterLab Dark', 'JupyterLab Light']
             if theme not in supported_themes:
-                self.log.warn('Custom JupyterLab theme is not supported in the classic tree')
+                self.log.warning('Custom JupyterLab theme is not supported in the classic tree')
                 return 'light'
             else:
                 if theme == 'JupyterLab Dark':

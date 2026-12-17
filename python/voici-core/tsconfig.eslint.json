@@ -1,7 +1,0 @@
-{
-  "extends": "./tsconfigbase",
-  "include": ["packages/**/*", "lint-staged.config.js", "ui-tests"],
-  "compilerOptions": {
-    "types": ["jest"]
-  }
-}

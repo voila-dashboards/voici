@@ -18,8 +18,9 @@ jobs:
         with:
           environment-name: voici-dev
           create-args: >-
-            python=3.10
-            jupyterlab=4.5
+            python=3.11
+            jupyter-builder=1.4
+            nodejs=24
             pip
             jupyter-releaser
 

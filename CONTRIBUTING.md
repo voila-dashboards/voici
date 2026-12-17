@@ -7,7 +7,7 @@ for a friendly and welcoming collaborative environment.
 
 ## Setting up a development environment
 
-Note: You will need NodeJS to build the extension package.
+Use Python 3.11 or newer and Node.js 24 to build Voici. Install [micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html) to build the demo and run the tests.
 
 **Note**: we recommend using `mamba` to speed the creating of the environment.
 
@@ -62,10 +62,10 @@ jlpm
 # install a browser
 jlpm playwright install chromium
 
-# start the application
-jlpm start
+# build the default and material demos
+jlpm build
 
-# in another terminal, run the tests
+# run the tests (Playwright starts the server)
 jlpm test
 ```
 

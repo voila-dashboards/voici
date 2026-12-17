@@ -1,6 +1,5 @@
-import os
 import sys
-from copy import deepcopy
+from pathlib import Path
 
 from jupyterlite_core.addons import merge_addon_aliases
 from jupyterlite_core.app import (
@@ -99,6 +98,11 @@ class VoiciApp(LiteApp):
 
     version = __version__
 
+    # The implicit build accepts the same options as "voici build".
+    classes = [VoilaConfiguration]
+    aliases = VoiciBuildApp.aliases
+    flags = VoiciBuildApp.flags
+
     __sub_apps = dict(
         # special apps
         list=VoiciListApp,
@@ -113,24 +117,26 @@ class VoiciApp(LiteApp):
 
     subcommands = {k: (v, v.__doc__.splitlines()[0].strip()) for k, v in __sub_apps.items()}
 
-    def initialize(self, argv=None):
-        arg_list = sys.argv[1:]
-        sub_app = arg_list[0] if len(arg_list) > 0 and not arg_list[0].startswith('-') else None
-        if sub_app is None or sub_app in self.__sub_apps:
-            super().initialize(argv)
-        else:
-            new_args = deepcopy(arg_list)
-            new_args.insert(0, 'build')
+    def parse_command_line(self, argv=None):
+        args = sys.argv[1:] if argv is None else argv
+        if not args or args[0] in self.subcommands or args[0] == 'help':
+            return super().parse_command_line(args)
 
-            super().initialize(new_args)
+        if args[0].startswith('-'):
+            # Let traitlets distinguish option values from a positional path.
+            # Global options such as --help and --version stay on the main app.
+            super().parse_command_line(args)
+            # The default contents may include an existing files/ directory.
+            options = self.cli_config.get(type(self).__name__, {})
+            if not self.extra_args and 'contents' not in options:
+                return
 
-            subapp: VoiciBuildApp = self.subapp
-            extra_args = subapp.extra_args
-            if len(extra_args) == 1:
-                content_path = subapp.extra_args[0]
-                subapp.contents = subapp.contents + (os.path.abspath(content_path),)
-            elif len(extra_args) != 0:
-                raise ValueError(f'Provided more than 1 argument: {extra_args}')
+        self.initialize_subcommand('build', args)
+        subapp: VoiciBuildApp = self.subapp
+        if len(subapp.extra_args) > 1:
+            raise ValueError(f'Provided more than 1 argument: {subapp.extra_args}')
+        if subapp.extra_args:
+            subapp.contents += (Path(subapp.extra_args[0]),)
 
 
 main = launch_new_instance = VoiciApp.launch_instance

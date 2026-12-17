@@ -9,6 +9,8 @@
 
 # Installing Voici
 
+Voici requires Python 3.11 or newer. To build an environment with JupyterLite Xeus, install [micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html) and make sure it is on your PATH.
+
 ## Using pip
 
 You can install Voici using pip:
@@ -34,10 +36,22 @@ You can install Voici using mamba or conda:
 mamba install -c conda-forge voici
 ```
 
-If you are using an `environment.yml` file, you can add the dependency under `pip`:
+To install the build tools from a file, save the following as `build-environment.yml`.
+Keep `environment.yml` for the [packages that run in the browser](deploy.md).
 
 ```yaml
-- name: voici-demo
-  pip:
-    - voici
+name: voici-demo
+channels:
+  - conda-forge
+dependencies:
+  - python>=3.11
+  - micromamba
+  - pip
+  - pip:
+      - voici
+```
+
+```bash
+mamba env create -f build-environment.yml
+mamba activate voici-demo
 ```

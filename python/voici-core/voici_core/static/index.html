@@ -2,12 +2,12 @@
 <html>
   <head>
     <script>
-      (function () {
-        window.location.href = window.location.href.replace(
-          /\/voici(\/|\/index.html)?$/,
-          '{{voici_index_url}}'
-        );
-      }.call(this));
+      const url = new URL(window.location.href);
+      url.pathname = url.pathname.replace(
+        /\/voici(\/|\/index\.html)?$/,
+        '{{voici_index_url}}'
+      );
+      window.location.replace(url.href);
     </script>
   </head>
 </html>
